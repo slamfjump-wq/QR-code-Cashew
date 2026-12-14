@@ -23,7 +23,8 @@ canvas{display:block;width:100%;height:auto;margin-top:4px}
 <label class="btn">Добавить основу<input id="baseFile" type="file" accept="image/*"></label>
 <label class="btn">Добавить шрифт<input id="fontFile" type="file"></label>
 <p id="status"></p>
-<input id="t0" type="text" value="12.12.2026 06:56" autocomplete="off" aria-label="Строка 1">
+<button id="now" type="button">Изменить дату</button>
+<input id="t0" type="hidden" value="12.12.2026 06:56">
 <input id="t1" type="text" value="12475" autocomplete="off" aria-label="Строка 2">
 <input id="t2" type="text" value="1.15" autocomplete="off" aria-label="Строка 3">
 <button id="save">Сохранить</button>
@@ -149,7 +150,14 @@ $('fontFile').onchange=function(){
   var f=this.files[0];this.value='';
   if(f) read(f,'readAsArrayBuffer',function(b){setFont(b,f.name,true)});
 };
-[0,1,2].forEach(function(n){$('t'+n).oninput=render});
+[1,2].forEach(function(n){$('t'+n).oninput=render});
+/* текущие дата и время в формате ДД.ММ.ГГГГ ЧЧ:ММ */
+$('now').onclick=function(){
+  var d=new Date();
+  function p(v){return (v<10?'0':'')+v}
+  $('t0').value=p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());
+  render();
+};
 $('save').onclick=function(){
   render();
   $('result').src=cv.toDataURL('image/png');
