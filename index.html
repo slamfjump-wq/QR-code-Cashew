@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Надписи</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:12px 16px 24px;padding-top:calc(env(safe-area-inset-top) + 12px);background:#000;color:#eee;font:16px -apple-system,sans-serif}
+button,.btn{display:block;width:100%;margin:0 0 8px;padding:12px;border:0;border-radius:10px;background:#2c2c2e;color:#fff;font:16px -apple-system,sans-serif;text-align:center}
+#save{background:#0a84ff}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+input[type=text]{display:block;width:100%;margin:0 0 8px;padding:10px;border:1px solid #444;border-radius:8px;background:#1c1c1e;color:#fff;font-size:17px;-webkit-appearance:none}
+canvas{display:block;width:100%;height:auto;margin-top:4px}
+#status{font-size:13px;color:#999;margin:0 0 8px}
+#full{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:#000;z-index:9;overflow-x:hidden;overflow-y:auto;touch-action:manipulation;-webkit-overflow-scrolling:touch}
+#full img{display:block;width:100%;height:auto}
+</style>
+</head>
+<body>
+<label class="btn">Добавить основу<input id="baseFile" type="file" accept="image/*"></label>
+<label class="btn">Добавить шрифт<input id="fontFile" type="file"></label>
+<p id="status"></p>
+<input id="t0" type="text" value="12.12.2026 06:56" autocomplete="off" aria-label="Строка 1">
+<input id="t1" type="text" value="12475" autocomplete="off" aria-label="Строка 2">
+<input id="t2" type="text" value="1.15" autocomplete="off" aria-label="Строка 3">
+<button id="save">Сохранить</button>
+<canvas id="cv" width="640" height="1350"></canvas>
+<div id="full">
+  <img id="result" alt="Готовое изображение">
+</div>
+<script>
+(function(){
+var W=640,H=1350,SIZE=34.2,SX=0.94,TRACK=SIZE*30/1000,COLOR='#E4E6E9';
+/* параметры из PSD: опорная точка, выравнивание, граница пикселей образца */
+var LINES=[
+ {x:606.24,y:352.5,right:true, sample:'12.12.2026 06:56',edge:605},
+ {x:144.24,y:784.5,right:false,sample:'12475',edge:145},
+ {x:532.24,y:939.5,right:true, sample:'1.15',edge:531}
+];
+function $(id){return document.getElementById(id)}
+var cv=$('cv'),ctx=cv.getContext('2d');
+var base=null,family='-apple-system, sans-serif',hasFont=false,fontName='',fix=[0,0,0];
+
+function status(extra){
+  var s=(base?'Основа: добавлена':'Основа: нет')+' · Шрифт: '+(hasFont?fontName:'системный');
+  $('status').textContent=extra?s+'. '+extra:s;
+}
+
+/* Рисует строку побуквенно: Safari не умеет letterSpacing на canvas */
+function drawLine(c,L,text,dx){
+  var chars=Array.from(text),pos=[],x=0,i;
+  c.save();
+  c.font=SIZE+'px '+family;
+  c.fillStyle=COLOR;
+  c.textBaseline='alphabetic';
+  c.textAlign='left';
+  for(i=0;i<chars.length;i++){
+    pos.push(x);
+    var a=chars[i],b=chars[i+1];
+    var adv=c.measureText(a).width;
+    if(b) adv=c.measureText(a+b).width-c.measureText(b).width; /* с учётом кернинга */
+    x+=adv+TRACK;
+  }
+  c.translate(L.x+dx,L.y);
+  c.scale(SX,1);
+  var start=L.right?-x:0;
+  for(i=0;i<chars.length;i++) c.fillText(chars[i],start+pos[i],0);
+  c.restore();
+}
+
+/* Подгоняет горизонтальное положение по образцу из PSD */
+function calibrate(){
+  fix=[0,0,0];
+  if(!hasFont) return;
+  var t=document.createElement('canvas');t.width=W;t.height=80;
+  var c=t.getContext('2d');
+  LINES.forEach(function(L,n){
+    c.clearRect(0,0,W,80);
+    drawLine(c,{x:L.x,y:55,right:L.right},L.sample,0);
+    var d=c.getImageData(0,0,W,80).data,min=W,max=0;
+    for(var y=0;y<80;y++)for(var x=0;x<W;x++){
+      if(d[(y*W+x)*4+3]>16){if(x<min)min=x;if(x+1>max)max=x+1}
+    }
+    if(max){
+      var delta=L.edge-(L.right?max:min);
+      if(Math.abs(delta)<=3) fix[n]=delta;
+    }
+  });
+}
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  if(base){
+    ctx.drawImage(base,0,0,W,H);
+  }else{
+    ctx.fillStyle='#1C1C1E';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#2C2C2E';ctx.fillRect(0,0,W,123);
+    ctx.fillStyle='#121212';ctx.fillRect(0,1203,W,H-1203);
+  }
+  LINES.forEach(function(L,n){drawLine(ctx,L,$('t'+n).value,fix[n])});
+}
+
+/* Хранение основы и шрифта между запусками (если Safari разрешает) */
+function db(mode,fn){
+  try{
+    var r=indexedDB.open('nadpisi',1);
+    r.onupgradeneeded=function(){r.result.createObjectStore('s')};
+    r.onsuccess=function(){fn(r.result.transaction('s',mode).objectStore('s'))};
+  }catch(e){}
+}
+function put(k,v){db('readwrite',function(s){s.put(v,k)})}
+function get(k,fn){db('readonly',function(s){var q=s.get(k);q.onsuccess=function(){if(q.result)fn(q.result)}})}
+
+function read(file,how,fn){
+  var r=new FileReader();
+  r.onload=function(){fn(r.result)};
+  r.onerror=function(){status('Не удалось прочитать файл')};
+  r[how](file);
+}
+function setBase(url,isNew){
+  var img=new Image();
+  img.onload=function(){
+    base=img;render();
+    if(isNew) put('base',url);
+    status(img.width===W&&img.height===H?'':'Размер '+img.width+'×'+img.height+' растянут до 640×1350');
+  };
+  img.onerror=function(){status('Это не похоже на картинку')};
+  img.src=url;
+}
+function setFont(buf,name,isNew){
+  var face=new FontFace('UserFont',buf.slice(0));
+  face.load().then(function(f){
+    document.fonts.forEach(function(old){if(old.family.replace(/"/g,'')==='UserFont')document.fonts.delete(old)});
+    document.fonts.add(f);
+    family='UserFont';hasFont=true;fontName=name;
+    calibrate();render();status();
+    if(isNew) put('font',{buf:buf,name:name});
+  }).catch(function(){status('Не удалось загрузить шрифт: нужен .ttf или .otf')});
+}
+
+$('baseFile').onchange=function(){
+  var f=this.files[0];this.value='';
+  if(f) read(f,'readAsDataURL',function(u){setBase(u,true)});
+};
+$('fontFile').onchange=function(){
+  var f=this.files[0];this.value='';
+  if(f) read(f,'readAsArrayBuffer',function(b){setFont(b,f.name,true)});
+};
+[0,1,2].forEach(function(n){$('t'+n).oninput=render});
+$('save').onclick=function(){
+  render();
+  $('result').src=cv.toDataURL('image/png');
+  $('full').style.display='block';
+  $('full').scrollTop=0;
+};
+/* касание закрывает; прокрутка и долгое нажатие не мешают */
+$('full').onclick=function(){$('full').style.display='none'};
+
+render();status();
+get('base',function(u){setBase(u,false)});
+get('font',function(v){setFont(v.buf,v.name,false)});
+})();
+</script>
+</body>
+</html>
