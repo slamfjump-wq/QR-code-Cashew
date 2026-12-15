@@ -30,6 +30,7 @@ canvas{display:block;width:100%;height:auto;margin-top:4px}
 <canvas id="cv" width="640" height="1350" style="display:none"></canvas>
 <div id="full">
   <img id="result" alt="Готовое изображение">
+  <button id="close" aria-label="Закрыть">✕</button>
 </div>
 <script>
 (function(){
@@ -163,8 +164,8 @@ $('save').onclick=function(){
   $('full').style.display='block';
   $('full').scrollTop=0;
 };
-/* касание закрывает; прокрутка и долгое нажатие не мешают */
-$('full').onclick=function(){$('full').style.display='none'};
+/* закрывается только кнопкой ✕ */
+$('close').onclick=function(){$('full').style.display='none'};
 
 render();status();
 get('base',function(u){setBase(u,false)});
